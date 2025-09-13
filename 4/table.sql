@@ -33,3 +33,25 @@ VALUES ('2025-01-01 11:50:00', 1111111, 'платье', 100),
        ('2025-01-01 15:40:00', 1111111, 'платье', 113),
        ('2025-01-01 15:50:00', 1111111, 'платье', 115),
        ('2025-01-01 16:00:00', 1111111, 'платье', 115);
+
+WITH hourly AS (
+    SELECT
+        toStartOfHour(dt) AS hour,
+        phrase,
+        argMax(views, dt) AS last_views
+    FROM phrases_views
+    WHERE campaign_id = {campaign_id:UInt32} AND toDate(dt) = today()
+    GROUP BY phrase, hour
+), diffs AS (
+    SELECT
+        phrase,
+        hour,
+        last_views - ifNull(lagInFrame(last_views) OVER w, 0) AS views_delta
+    FROM hourly
+    WINDOW w AS (PARTITION BY phrase ORDER BY hour)
+)
+SELECT
+    phrase,
+    arrayReverse(arraySort(groupArray((toHour(hour), toInt32(views_delta))), x -> x.1)) AS views_by_hour
+FROM diffs
+GROUP BY phrase;
